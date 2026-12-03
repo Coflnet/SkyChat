@@ -8,6 +8,20 @@ namespace Coflnet.Sky.Chat.Services;
 /// </summary>
 public class ChatServiceTests
 {
+    [TestCase("why don't you check https://sky.coflnet.com/auctions", false)]
+    [TestCase("see <https://SKY.coflnet.com/auctions/?page=2>", false)]
+    [TestCase("see https://sky.coflnet.com/auctions.", false)]
+    [TestCase("use /auction someplayer", true)]
+    [TestCase("https://example.com/auctions", true)]
+    [TestCase("https://sky.coflnet.com.example.net/auctions", true)]
+    [TestCase("https://sky.coflnet.com/auctions-other", true)]
+    [TestCase("https://sky.coflnet.com/auctions and /auction someplayer", true)]
+    [TestCase("https://sky.coflnet.com/auctions @everyone", true)]
+    public void BlockedWordsInMessagesAboutAuctions(string message, bool blocked)
+    {
+        Assert.That(ChatService.ContainsBadWords(message), Is.EqualTo(blocked));
+    }
+
     private Models.Mute rule1 = new() { Rule = Models.MuteRule.BE_NICE, Expires = DateTime.MaxValue };
     private Models.Mute rule2 = new() { Rule = Models.MuteRule.NO_UNSOLICITED_ADVERTISING, Expires = DateTime.MaxValue };
     /// <summary>

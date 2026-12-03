@@ -12,6 +12,7 @@ using Microsoft.Extensions.Logging;
 using Coflnet.Sky.PlayerName.Client.Api;
 using System.Diagnostics;
 using System.Globalization;
+using System.Text.RegularExpressions;
 
 namespace Coflnet.Sky.Chat.Services;
 
@@ -33,6 +34,9 @@ public class ChatService
         "love femboy",
         "д","б", "л", "й", "п", "ь", "ж"
      };
+    private static readonly Regex OfficialAuctionsLink = new(
+        @"(?<![\w./@:-])(https://sky\.coflnet\.com)/auctions(?=/?(?:[?#]|[>\])},.!]*(?:\s|$)))",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     static Prometheus.Counter messagesSent = Prometheus.Metrics.CreateCounter("sky_chat_messages_sent", "Count of messages distributed");
     /// <summary>
     /// Sentinel <see cref="Mute.Muter"/> value used for mutes issued by the automated
@@ -159,10 +163,10 @@ public class ChatService
         Mute mute = await muteService.GetMute(message.Uuid);
         if (mute != default)
             throw new ApiException("user_muted", GetMuteMessage(mute));
-        var normalizedMsg = ' ' + message.Message.ToLower().Replace("_", "").Replace("-", "").Replace(".","") + ' ';
+        var normalizedMsg = NormalizeMessage(message.Message);
         if (normalizedMsg.Contains("my ah "))
             throw new ApiException("rule_2", "You shouldn't talk about your ah in the chat, that's considered advertising and not allowed");
-        if (BadWords.Any(word => normalizedMsg.Contains(word)))
+        if (ContainsBadWords(message.Message))
         {
             filterSkipAttempts.AddOrUpdate(message.Uuid, 1, (key, value) => value + 1);
             if (filterSkipAttempts[message.Uuid] >= 3)
@@ -192,6 +196,12 @@ public class ChatService
         if (normalizedMsg.Contains("binmaster"))
             throw new ApiException("illegal_script", "Binmaster violates the hypixel terms of service. Violating the TOS can get your account banned and wiped.");
     }
+
+    private static string NormalizeMessage(string message)
+        => ' ' + message.ToLower().Replace("_", "").Replace("-", "").Replace(".", "") + ' ';
+
+    internal static bool ContainsBadWords(string message)
+        => BadWords.Any(NormalizeMessage(OfficialAuctionsLink.Replace(message, "$1")).Contains);
 
     /// <summary>
     /// Builds the DSA Art. 17 compliant "statement of reasons" shown to a muted user.
