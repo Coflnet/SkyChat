@@ -1,11 +1,14 @@
 ARG dotnetversion=10.0
 FROM mcr.microsoft.com/dotnet/sdk:${dotnetversion} AS build
 WORKDIR /build
-RUN git clone --depth=1 https://github.com/Coflnet/HypixelSkyblock.git dev
+RUN git init dev \
+    && git -C dev fetch --depth=1 https://github.com/Coflnet/HypixelSkyblock.git d87dbb1a2461deced758dcfc7f4927908b291425 \
+    && git -C dev checkout --detach FETCH_HEAD
 WORKDIR /build/sky
 COPY SkyChat.csproj SkyChat.csproj
 RUN dotnet restore
 COPY . .
+RUN dotnet test --no-restore
 RUN dotnet publish -c release -o /app /p:UseAppHost=false /p:PublishReadyToRun=true
 
 FROM mcr.microsoft.com/dotnet/aspnet:${dotnetversion}-noble-chiseled-extra

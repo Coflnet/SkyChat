@@ -1,3 +1,5 @@
+using Coflnet.Core.Security;
+using Coflnet.Sky.Chat.Infrastructure;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -31,6 +33,32 @@ namespace Coflnet.Sky.Chat
         public IConfiguration Configuration { get; }
         Prometheus.Counter errorCount = Prometheus.Metrics.CreateCounter("sky_api_error", "Counts the amount of error responses handed out");
 
+        public static void ConfigureSwagger(Swashbuckle.AspNetCore.SwaggerGen.SwaggerGenOptions c)
+        {
+            c.SwaggerDoc("v1", new OpenApiInfo { Title = "SkyChat", Version = "v1" });
+            // Set the comments path for the Swagger JSON and UI.
+            var xmlFile = $"{Assembly.GetExecutingAssembly().GetName().Name}.xml";
+            var xmlPath = Path.Combine(AppContext.BaseDirectory, xmlFile);
+            c.IncludeXmlComments(xmlPath);
+            // document auth
+            c.AddSecurityDefinition("ApiToken", new OpenApiSecurityScheme
+            {
+                Description = "JWT Authorization header using the Bearer scheme. Example: \"Authorization: Bearer {token}\"",
+                Name = "Authorization",
+                In = ParameterLocation.Header,
+                Type = SecuritySchemeType.ApiKey,
+                Scheme = "Bearer"
+            });
+
+            c.AddSecurityRequirement(doc => new OpenApiSecurityRequirement
+            {
+                {
+                    new OpenApiSecuritySchemeReference("ApiToken", doc),
+                    new List<string>()
+                }
+            });
+        }
+
         // This method gets called by the runtime. Use this method to add services to the container.
         public void ConfigureServices(IServiceCollection services)
         {
@@ -51,31 +79,7 @@ namespace Coflnet.Sky.Chat
                     });
                 });
             });
-            services.AddSwaggerGen(c =>
-            {
-                c.SwaggerDoc("v1", new OpenApiInfo { Title = "SkyChat", Version = "v1" });
-                // Set the comments path for the Swagger JSON and UI.
-                var xmlFile = $"{Assembly.GetExecutingAssembly().GetName().Name}.xml";
-                var xmlPath = Path.Combine(AppContext.BaseDirectory, xmlFile);
-                c.IncludeXmlComments(xmlPath);
-                // document auth
-                c.AddSecurityDefinition("ApiToken", new OpenApiSecurityScheme
-                {
-                    Description = "JWT Authorization header using the Bearer scheme. Example: \"Authorization: Bearer {token}\"",
-                    Name = "Authorization",
-                    In = ParameterLocation.Header,
-                    Type = SecuritySchemeType.ApiKey,
-                    Scheme = "Bearer"
-                });
-
-                c.AddSecurityRequirement(doc => new OpenApiSecurityRequirement
-                {
-                    {
-                        new OpenApiSecuritySchemeReference("ApiToken"),
-                        new List<string>()
-                    }
-                });
-            });
+            services.AddSwaggerGen(ConfigureSwagger);
 
             // Replace with your server version and type.
             // Use 'MariaDbServerVersion' for MariaDB.
@@ -83,12 +87,19 @@ namespace Coflnet.Sky.Chat
             // For common usages, see pull request #1233.
             var serverVersion = new MariaDbServerVersion(new Version(Configuration["MARIADB_VERSION"]));
 
-            // Replace 'YourDbContext' with the name of your own DbContext derived class.
-            services.AddDbContext<ChatDbContext>(
-                dbContextOptions => dbContextOptions
-                    .UseMySql(Configuration["DB_CONNECTION"], serverVersion, mySqlOptions => mySqlOptions
-                        .EnableRetryOnFailure(5).CommandTimeout(5))
-            );
+            var connectionString = DatabaseTls.ConnectionString(Configuration);
+            var sqlTlsEnabled = Configuration.GetSection("DB:TLS").Exists();
+            if (sqlTlsEnabled)
+            {
+                services.AddSingleton(_ => PemTlsOptions.FromConfiguration(Configuration.GetSection("DB:TLS")));
+                services.AddSingleton<DatabaseTlsInterceptor>();
+            }
+            services.AddDbContext<ChatDbContext>((provider, options) =>
+            {
+                options.UseMySql(connectionString, serverVersion, mysql => mysql.EnableRetryOnFailure(5).CommandTimeout(5));
+                if (sqlTlsEnabled)
+                    options.AddInterceptors(provider.GetRequiredService<DatabaseTlsInterceptor>());
+            });
             services.AddSingleton<ChatBackgroundService>();
             services.AddHostedService<ChatBackgroundService>(di => di.GetRequiredService<ChatBackgroundService>());
             services.AddJaeger(Configuration, 1);
@@ -140,6 +151,18 @@ namespace Coflnet.Sky.Chat
             {
                 endpoints.MapMetrics();
                 endpoints.MapControllers();
+                endpoints.MapGet("/health/ready", async context =>
+                {
+                    try
+                    {
+                        await DatabaseReadiness.CheckAsync(context.RequestServices, context.RequestAborted);
+                        context.Response.StatusCode = 200;
+                    }
+                    catch (Exception)
+                    {
+                        context.Response.StatusCode = 503;
+                    }
+                });
             });
         }
     }
