@@ -40,6 +40,7 @@ public class ChatService
     /// mutes issued by a human moderator (which carry the moderator's Minecraft uuid).
     /// </summary>
     internal const string AutomatedFilterMuterId = "chat-service";
+    internal const int MaxHistoryMessages = 20_000;
     private ILogger<ChatService> Logger;
     private EmojiService emojiService;
     private MuteService muteService;
@@ -228,6 +229,24 @@ public class ChatService
         MuteRule.NO_UNSOLICITED_ADVERTISING => ("2", "Do not advertise something nobody asked for"),
         _ => (null, null)
     };
+
+    /// <summary>
+    /// Messages of the last 24 hours, oldest first, at most <see cref="MaxHistoryMessages"/>
+    /// </summary>
+    public async Task<List<DbMessage>> GetLastDay()
+    {
+        return await SentAfter(db.Messages.AsNoTracking(), DateTime.UtcNow.AddDays(-1)).ToListAsync();
+    }
+
+    /// <summary>
+    /// The timestamp has no index, so this only looks at the newest messages by id instead of scanning the whole table
+    /// </summary>
+    internal static IQueryable<DbMessage> SentAfter(IQueryable<DbMessage> messages, DateTime start)
+    {
+        return messages.OrderByDescending(m => m.Id).Take(MaxHistoryMessages)
+            .Where(m => m.Timestamp >= start)
+            .OrderBy(m => m.Timestamp).ThenBy(m => m.Id);
+    }
 
     /// <summary>
     /// Deletes stored public-chat messages for one canonical Minecraft UUID.

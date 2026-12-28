@@ -138,6 +138,24 @@ namespace Coflnet.Sky.Chat.Controllers
         }
 
         /// <summary>
+        /// Returns the public-chat messages of the last 24 hours, oldest first.
+        /// Contains at most the newest 20,000 and also messages the filter blocked.
+        /// </summary>
+        /// <param name="adminToken"></param>
+        /// <returns></returns>
+        [HttpGet]
+        [Route("messages")]
+        [ProducesResponseType(typeof(List<DbMessage>), 200)]
+        [ProducesResponseType(404)]
+        public async Task<ActionResult<List<DbMessage>>> GetMessages(
+            [FromHeader(Name = "X-Chat-Admin-Token")] string adminToken)
+        {
+            if (!HasValidDeletionToken(configuration["CLIENT_ADMIN_TOKEN"], adminToken))
+                return NotFound();
+            return await service.GetLastDay();
+        }
+
+        /// <summary>
         /// Deletes stored public-chat messages for a verified Minecraft account.
         /// This internal endpoint must be called only after the account-facing
         /// service has authenticated the requester and resolved the linked UUID.

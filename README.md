@@ -42,6 +42,10 @@ and contract or internal role.
 shorter than 32 bytes fail closed. Store the secret in OpenBao and never in
 source or a fleet manifest.
 
+`GET /api/chat/messages` returns the messages of the last 24 hours (at most the
+newest 20,000), including ones the filter blocked. It requires the same
+`X-Chat-Admin-Token`, because the messages contain Minecraft UUIDs.
+
 ## Deploying
 This project should be deployed within a container. 
 ### Configuration
