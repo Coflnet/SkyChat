@@ -180,11 +180,12 @@ public class ChatService
             }
             throw new ApiException("bad_words", "message contains bad words and was denied");
         }
-        if (normalizedMsg.Contains(".com") && !message.Message.ToLower().Contains("coflnet")
-            || normalizedMsg.Contains(".net")
-            || normalizedMsg.Contains(".gg")
-            || normalizedMsg.Contains(".de")
-            || normalizedMsg.Contains(".io"))
+        var lowerMsg = message.Message.ToLower();
+        if (lowerMsg.Contains(".com") && !lowerMsg.Contains("coflnet")
+            || lowerMsg.Contains(".net")
+            || lowerMsg.Contains(".gg")
+            || lowerMsg.Contains(".de")
+            || lowerMsg.Contains(".io"))
             throw new ApiException("link_found", "Please don't post links in global chat");
         if(message.Message.Contains("https://sky.coflnet.com/authmod"))
             throw new ApiException("auth_found", "Sharing your authorization link is not a good idea");
